@@ -1,3 +1,6 @@
+import csv
+import io
+
 import clickhouse_connect
 
 from .config import settings
@@ -34,3 +37,20 @@ def get_report_row(keycloak_username: str) -> dict | None:
     row = result.result_rows[0]
     columns = result.column_names
     return dict(zip(columns, row))
+
+
+def render_csv(row: dict) -> str:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["field", "value"])
+    writer.writerow(["Пользователь", row["keycloak_username"]])
+    writer.writerow(["Имя", row["name"]])
+    writer.writerow(["Страна", row["country"]])
+    writer.writerow(["Тип протеза", row["prosthesis_type"]])
+    writer.writerow(["Число сессий", row["sessions_count"]])
+    writer.writerow(["Средняя частота сигнала (Гц)", round(row["avg_signal_frequency"], 2)])
+    writer.writerow(["Средняя амплитуда сигнала", round(row["avg_signal_amplitude"], 2)])
+    writer.writerow(["Суммарная длительность сигналов (мс)", row["total_signal_duration"]])
+    writer.writerow(["Последний сигнал", row["last_signal_time"]])
+    writer.writerow(["Отчёт сформирован", row["generated_at"]])
+    return buffer.getvalue()

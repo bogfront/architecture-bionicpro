@@ -54,15 +54,23 @@ const ReportPage: React.FC = () => {
         return;
       }
 
-      const disposition = response.headers.get('content-disposition') || '';
-      const match = disposition.match(/filename="?([^"]+)"?/);
-      const filename = match ? match[1] : 'report.csv';
+      // reports-api returns a link to the cached report on the CDN
+      // (Nginx in front of MinIO) rather than streaming the file itself —
+      // this is what lets repeat requests for the same report skip the
+      // OLAP database entirely.
+      const { report_url: reportUrl } = await response.json();
 
-      const blob = await response.blob();
+      const cdnResponse = await fetch(reportUrl);
+      if (!cdnResponse.ok) {
+        setError('Не удалось загрузить отчёт с CDN');
+        return;
+      }
+
+      const blob = await cdnResponse.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = filename;
+      link.download = 'report.csv';
       link.click();
       window.URL.revokeObjectURL(url);
     } catch (err) {
