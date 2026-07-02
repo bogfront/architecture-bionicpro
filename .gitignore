@@ -1,2 +1,6 @@
 /postgres-keycloak-data
+/postgres-crm-data
+/postgres-bionicpro-auth-data
+/clickhouse-data
+/airflow-data
 2024__yandex-architecture-sso.code-workspace

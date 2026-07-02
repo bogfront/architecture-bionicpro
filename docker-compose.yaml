@@ -99,6 +99,9 @@ services:
 
   crm_db:
     image: postgres:14
+    # wal_level=logical is required for Debezium's pgoutput plugin to read
+    # the replication stream (Задание 4 / CDC).
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=4", "-c", "max_replication_slots=4"]
     environment:
       POSTGRES_DB: crm_db
       POSTGRES_USER: crm_user
@@ -125,18 +128,56 @@ services:
       timeout: 3s
       retries: 30
 
+  kafka:
+    image: apache/kafka:3.7.0
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+    ports:
+      - "9092:9092"
+
+  kafka-connect:
+    image: debezium/connect:2.6
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: crm-cdc
+      CONFIG_STORAGE_TOPIC: crm_connect_configs
+      OFFSET_STORAGE_TOPIC: crm_connect_offsets
+      STATUS_STORAGE_TOPIC: crm_connect_statuses
+    ports:
+      - "8083:8083"
+    depends_on:
+      - kafka
+      - crm_db
+
+  debezium-init:
+    image: curlimages/curl:8.9.1
+    volumes:
+      - ./debezium:/debezium:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        until curl -sf http://kafka-connect:8083/connectors; do sleep 3; done
+        curl -s -X POST -H 'Content-Type: application/json' --data @/debezium/crm-connector.json http://kafka-connect:8083/connectors
+    depends_on:
+      - kafka-connect
+
   airflow:
     image: apache/airflow:2.9.2
     command: standalone
     environment:
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"
       AIRFLOW__CORE__EXECUTOR: SequentialExecutor
-      _PIP_ADDITIONAL_REQUIREMENTS: psycopg2-binary==2.9.9 clickhouse-connect==0.7.19
-      CRM_DB_HOST: crm_db
-      CRM_DB_PORT: "5432"
-      CRM_DB_NAME: crm_db
-      CRM_DB_USER: crm_user
-      CRM_DB_PASSWORD: crm_password
+      _PIP_ADDITIONAL_REQUIREMENTS: clickhouse-connect==0.7.19
       CLICKHOUSE_HOST: olap_db
       CLICKHOUSE_PORT: "8123"
     volumes:
@@ -145,8 +186,8 @@ services:
     ports:
       - "8081:8080"
     depends_on:
-      - crm_db
       - olap_db
+      - kafka-connect
 
   reports-api:
     build:
