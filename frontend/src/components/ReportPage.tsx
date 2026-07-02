@@ -39,16 +39,30 @@ const ReportPage: React.FC = () => {
         return;
       }
 
+      if (response.status === 403) {
+        setError('Отчёты доступны только пользователям с ролью prothetic_user');
+        return;
+      }
+
+      if (response.status === 404) {
+        setError('Отчёт ещё не готов — данные пока не обработаны');
+        return;
+      }
+
       if (!response.ok) {
         setError('Не удалось получить отчёт');
         return;
       }
 
+      const disposition = response.headers.get('content-disposition') || '';
+      const match = disposition.match(/filename="?([^"]+)"?/);
+      const filename = match ? match[1] : 'report.csv';
+
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'report.pdf';
+      link.download = filename;
       link.click();
       window.URL.revokeObjectURL(url);
     } catch (err) {

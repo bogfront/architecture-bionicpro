@@ -97,6 +97,74 @@ services:
       MINIO_ROOT_PASSWORD: minio_password
     command: server --console-address ":9001" /data
 
+  crm_db:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: crm_db
+      POSTGRES_USER: crm_user
+      POSTGRES_PASSWORD: crm_password
+    volumes:
+      - ./crm-db:/docker-entrypoint-initdb.d
+      - ./postgres-crm-data:/var/lib/postgresql/data
+    ports:
+      - "5444:5432"
+
+  olap_db:
+    image: clickhouse/clickhouse-server:24.3
+    ports:
+      - "8123:8123"
+      - "9431:9000"
+    volumes:
+      - ./clickhouse-data:/var/lib/clickhouse
+      - ./olap-db:/docker-entrypoint-initdb.d
+      - ./olap-db:/var/lib/clickhouse/user_files
+      - ./olap-db/users.xml:/etc/clickhouse-server/users.d/users.xml
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --query 'SELECT 1'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  airflow:
+    image: apache/airflow:2.9.2
+    command: standalone
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      _PIP_ADDITIONAL_REQUIREMENTS: psycopg2-binary==2.9.9 clickhouse-connect==0.7.19
+      CRM_DB_HOST: crm_db
+      CRM_DB_PORT: "5432"
+      CRM_DB_NAME: crm_db
+      CRM_DB_USER: crm_user
+      CRM_DB_PASSWORD: crm_password
+      CLICKHOUSE_HOST: olap_db
+      CLICKHOUSE_PORT: "8123"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow-data:/opt/airflow
+    ports:
+      - "8081:8080"
+    depends_on:
+      - crm_db
+      - olap_db
+
+  reports-api:
+    build:
+      context: ./reports-api
+      dockerfile: Dockerfile
+    environment:
+      REPORTS_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      REPORTS_KEYCLOAK_REALM: reports-realm
+      REPORTS_CRM_DB_URL: postgresql://crm_user:crm_password@crm_db:5432/crm_db
+      REPORTS_CLICKHOUSE_HOST: olap_db
+      REPORTS_CLICKHOUSE_PORT: "8123"
+    ports:
+      - "8001:8000"
+    depends_on:
+      - keycloak
+      - crm_db
+      - olap_db
+
   frontend:
     build:
       context: ./frontend

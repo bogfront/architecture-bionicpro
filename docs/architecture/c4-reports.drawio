@@ -1,0 +1,78 @@
+<mxfile host="app.diagrams.net" agent="claude-code" version="24.7.17">
+  <diagram id="c4-reports-container" name="C4 Container - BionicPRO Reports">
+    <mxGraphModel dx="1600" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Actors -->
+        <mxCell id="patient" value="Пилот протеза" style="shape=actor;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="360" width="80" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="chip" value="Программа в чипе протеза&#10;[container, из Задания 1]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="60" width="200" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- boundary -->
+        <mxCell id="boundary" value="BionicPRO — сервис отчётов (Задание 2)" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fontStyle=1;fillColor=none;strokeColor=#666666;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="300" y="40" width="1160" height="820" as="geometry" />
+        </mxCell>
+
+        <!-- existing containers -->
+        <mxCell id="frontend" value="reports-frontend&#10;[container, из Задания 1]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="340" y="360" width="200" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="bionicpro_auth" value="bionicpro-auth&#10;[container, из Задания 1]&#10;проксирует /api/reports с Bearer access_token" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="600" y="360" width="240" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="keycloak" value="Keycloak&#10;[container, из Задания 1]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="600" y="60" width="200" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- new containers -->
+        <mxCell id="reports_api" value="reports-api&#10;[container: Python / FastAPI]&#10;GET /reports — только свой отчёт,&#10;требует роль prothetic_user" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="900" y="360" width="240" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="crm" value="CRM (customers)&#10;[container: PostgreSQL, OLTP]&#10;customers: keycloak_username,&#10;prosthesis_type, ..." style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;boundedLbl=1;" vertex="1" parent="1">
+          <mxGeometry x="340" y="600" width="220" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="olap" value="OLAP&#10;[container: ClickHouse]&#10;emg_sensor_data (сырьё),&#10;stg_customers, report_mart" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;boundedLbl=1;" vertex="1" parent="1">
+          <mxGeometry x="900" y="600" width="220" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="airflow" value="Airflow&#10;[container: ETL]&#10;DAG crm_report_mart,&#10;расписание @hourly" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="620" y="600" width="200" height="110" as="geometry" />
+        </mxCell>
+
+        <!-- edges -->
+        <mxCell id="e1" value="телеметрия (4G)" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;dashed=1;" edge="1" parent="1" source="chip" target="olap">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;" edge="1" parent="1" source="patient" target="frontend">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="cookie" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;dashed=1;" edge="1" parent="1" source="frontend" target="bionicpro_auth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="GET /reports&#10;Authorization: Bearer access_token" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;strokeColor=#d79b00;" edge="1" parent="1" source="bionicpro_auth" target="reports_api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="проверка подписи JWT (JWKS)" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;dashed=1;" edge="1" parent="1" source="reports_api" target="keycloak">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="SELECT report_mart&#10;WHERE keycloak_username = ..." style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;strokeColor=#d79b00;" edge="1" parent="1" source="reports_api" target="olap">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="extract customers" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;strokeColor=#d79b00;" edge="1" parent="1" source="airflow" target="crm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="load stg_customers,&#10;build report_mart" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;strokeColor=#d79b00;" edge="1" parent="1" source="airflow" target="olap">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="legend" value="Легенда: оранжевый — новый компонент (Задание 2); зелёный — новое хранилище; серый пунктир — существующий компонент из Задания 1" style="text;html=1;align=left;verticalAlign=top;fontSize=11;fontStyle=2;" vertex="1" parent="1">
+          <mxGeometry x="340" y="740" width="1080" height="40" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
