@@ -20,7 +20,7 @@ services:
       KC_DB_URL: jdbc:postgresql://keycloak_db:5432/keycloak_db
       KC_DB_USERNAME: keycloak_user
       KC_DB_PASSWORD: keycloak_password
-    command: 
+    command:
       - start-dev
       - --import-realm
     volumes:
@@ -29,6 +29,197 @@ services:
       - "8080:8080"
     depends_on:
       - keycloak_db
+      - openldap
+
+  openldap:
+    image: osixia/openldap:1.5.0
+    container_name: openldap
+    command: --copy-service
+    volumes:
+      - ./ldap/config.ldif:/container/service/slapd/assets/config/bootstrap/ldif/50-bootstrap.ldif
+    environment:
+      - LDAP_ORGANISATION=example-com
+      - LDAP_DOMAIN=example.com
+      - LDAP_ADMIN_PASSWORD=admin
+    ports:
+      - "389:389"
+      - "636:636"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  bionicpro_auth_db:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: bionicpro_auth
+      POSTGRES_USER: bionicpro_auth
+      POSTGRES_PASSWORD: bionicpro_auth
+    volumes:
+      - ./postgres-bionicpro-auth-data:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+
+  bionicpro-auth:
+    build:
+      context: ./bionicpro-auth
+      dockerfile: Dockerfile
+    environment:
+      AUTH_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      AUTH_KEYCLOAK_PUBLIC_URL: http://localhost:8080
+      AUTH_KEYCLOAK_REALM: reports-realm
+      AUTH_KEYCLOAK_CLIENT_ID: reports-frontend
+      AUTH_REDIRECT_URI: http://localhost:8000/auth/callback
+      AUTH_FRONTEND_SUCCESS_URL: http://localhost:3000/
+      AUTH_FRONTEND_LOGIN_URL: http://localhost:3000/
+      AUTH_COOKIE_SECURE: "false"
+      AUTH_SESSION_TTL_SECONDS: "1800"
+      AUTH_REDIS_URL: redis://redis:6379/0
+      AUTH_DATABASE_URL: postgresql://bionicpro_auth:bionicpro_auth@bionicpro_auth_db:5432/bionicpro_auth
+      AUTH_DOWNSTREAM_API_URL: http://reports-api:8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      - keycloak
+      - redis
+      - bionicpro_auth_db
+
+  minio:
+    image: minio/minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_storage:/data
+    environment:
+      MINIO_ROOT_USER: minio_user
+      MINIO_ROOT_PASSWORD: minio_password
+    command: server --console-address ":9001" /data
+
+  crm_db:
+    image: postgres:14
+    # wal_level=logical is required for Debezium's pgoutput plugin to read
+    # the replication stream (Задание 4 / CDC).
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=4", "-c", "max_replication_slots=4"]
+    environment:
+      POSTGRES_DB: crm_db
+      POSTGRES_USER: crm_user
+      POSTGRES_PASSWORD: crm_password
+    volumes:
+      - ./crm-db:/docker-entrypoint-initdb.d
+      - ./postgres-crm-data:/var/lib/postgresql/data
+    ports:
+      - "5444:5432"
+
+  olap_db:
+    image: clickhouse/clickhouse-server:24.3
+    ports:
+      - "8123:8123"
+      - "9431:9000"
+    volumes:
+      - ./clickhouse-data:/var/lib/clickhouse
+      - ./olap-db:/docker-entrypoint-initdb.d
+      - ./olap-db:/var/lib/clickhouse/user_files
+      - ./olap-db/users.xml:/etc/clickhouse-server/users.d/users.xml
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --query 'SELECT 1'"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:3.7.0
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+    ports:
+      - "9092:9092"
+
+  kafka-connect:
+    image: debezium/connect:2.6
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: crm-cdc
+      CONFIG_STORAGE_TOPIC: crm_connect_configs
+      OFFSET_STORAGE_TOPIC: crm_connect_offsets
+      STATUS_STORAGE_TOPIC: crm_connect_statuses
+    ports:
+      - "8083:8083"
+    depends_on:
+      - kafka
+      - crm_db
+
+  debezium-init:
+    image: curlimages/curl:8.9.1
+    volumes:
+      - ./debezium:/debezium:ro
+    entrypoint:
+      - sh
+      - -c
+      - |
+        until curl -sf http://kafka-connect:8083/connectors; do sleep 3; done
+        curl -s -X POST -H 'Content-Type: application/json' --data @/debezium/crm-connector.json http://kafka-connect:8083/connectors
+    depends_on:
+      - kafka-connect
+
+  airflow:
+    image: apache/airflow:2.9.2
+    command: standalone
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      _PIP_ADDITIONAL_REQUIREMENTS: clickhouse-connect==0.7.19
+      CLICKHOUSE_HOST: olap_db
+      CLICKHOUSE_PORT: "8123"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow-data:/opt/airflow
+    ports:
+      - "8081:8080"
+    depends_on:
+      - olap_db
+      - kafka-connect
+
+  reports-api:
+    build:
+      context: ./reports-api
+      dockerfile: Dockerfile
+    environment:
+      REPORTS_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      REPORTS_KEYCLOAK_REALM: reports-realm
+      REPORTS_CLICKHOUSE_HOST: olap_db
+      REPORTS_CLICKHOUSE_PORT: "8123"
+      REPORTS_S3_ENDPOINT_URL: http://minio:9000
+      REPORTS_S3_ACCESS_KEY: minio_user
+      REPORTS_S3_SECRET_KEY: minio_password
+      REPORTS_S3_BUCKET: reports
+      REPORTS_LINK_SECRET: dev-only-change-me
+      REPORTS_CDN_BASE_URL: http://localhost:8090
+    ports:
+      - "8001:8000"
+    depends_on:
+      - keycloak
+      - olap_db
+      - minio
+
+  nginx:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8090:80"
+    depends_on:
+      - minio
+
   frontend:
     build:
       context: ./frontend
@@ -37,6 +228,8 @@ services:
       - "3000:3000"
     environment:
       REACT_APP_API_URL: http://localhost:8000
-      REACT_APP_KEYCLOAK_URL: http://localhost:8080
-      REACT_APP_KEYCLOAK_REALM: reports-realm
-      REACT_APP_KEYCLOAK_CLIENT_ID: reports-frontend
+    depends_on:
+      - bionicpro-auth
+
+volumes:
+  minio_storage: {}
