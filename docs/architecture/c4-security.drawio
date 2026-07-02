@@ -1,0 +1,122 @@
+<mxfile host="app.diagrams.net" agent="claude-code" version="24.7.17">
+  <diagram id="c4-security-container" name="C4 Container - BionicPRO SSO">
+    <mxGraphModel dx="1600" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1400" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Actors -->
+        <mxCell id="patient" value="Пилот протеза&#10;(пользователь)" style="shape=actor;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="80" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="admin" value="Администратор&#10;BionicPRO" style="shape=actor;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="40" y="220" width="80" height="100" as="geometry" />
+        </mxCell>
+
+        <!-- External systems -->
+        <mxCell id="yandex_id" value="Yandex ID&#10;[внешняя система]&#10;OAuth 2.0 Identity Provider" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="1360" y="60" width="200" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="country_ldap" value="OpenLDAP&#10;[внешняя система]&#10;Пользователи представительства&#10;другой страны (данные хранятся локально)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="1360" y="180" width="200" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- System boundary -->
+        <mxCell id="boundary" value="BionicPRO — программная система" style="rounded=0;whiteSpace=wrap;html=1;verticalAlign=top;fontStyle=1;fillColor=none;strokeColor=#666666;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="200" y="40" width="1120" height="1260" as="geometry" />
+        </mxCell>
+
+        <!-- Row 1: existing containers from the original case -->
+        <mxCell id="prosthetic_chip" value="Программа в чипе протеза&#10;[container: C++, ESP32]&#10;Считывает миосигналы,&#10;отправляет телеметрию" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="240" y="100" width="220" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="tuning_app" value="Приложение донастройки&#10;[container: Android/iOS]&#10;Донастройка протеза пилотом" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="500" y="100" width="220" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="online_store" value="Интернет-магазин&#10;[container]" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="760" y="100" width="220" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="crm" value="CRM&#10;[container]&#10;Данные клиентов и протезов" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="1020" y="100" width="220" height="100" as="geometry" />
+        </mxCell>
+
+        <!-- Row 2: frontend -->
+        <mxCell id="frontend" value="reports-frontend&#10;[container: React + TypeScript]&#10;SPA. Не хранит и не получает&#10;токены IdP напрямую" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="500" y="260" width="240" height="100" as="geometry" />
+        </mxCell>
+
+        <!-- Row 3: bionicpro-auth (new) -->
+        <mxCell id="bionicpro_auth" value="bionicpro-auth&#10;[container: Python / FastAPI]&#10;BFF-шлюз: PKCE-логин, сессии,&#10;ротация session_id, проксирование&#10;/api/* с Bearer access_token" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="480" y="420" width="280" height="120" as="geometry" />
+        </mxCell>
+
+        <!-- Row 4: keycloak + stores -->
+        <mxCell id="keycloak" value="Keycloak&#10;[container: IAM]&#10;OIDC provider, LDAP federation,&#10;Identity Brokering, MFA (OTP)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="860" y="420" width="240" height="120" as="geometry" />
+        </mxCell>
+        <mxCell id="redis" value="Redis&#10;[container: cache]&#10;session_id → {access_token,&#10;refresh_token, roles}, TTL" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="240" y="420" width="200" height="120" as="geometry" />
+        </mxCell>
+
+        <!-- Row 5: databases -->
+        <mxCell id="auth_db" value="bionicpro_auth_db&#10;[container: PostgreSQL]&#10;Профиль пользователя из Yandex ID" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;boundedLbl=1;" vertex="1" parent="1">
+          <mxGeometry x="240" y="600" width="200" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="keycloak_db" value="keycloak_db&#10;[container: PostgreSQL]&#10;Локальные пользователи realm" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;boundedLbl=1;" vertex="1" parent="1">
+          <mxGeometry x="900" y="600" width="200" height="100" as="geometry" />
+        </mxCell>
+
+        <!-- Row 6: reports-api (planned, Задание 2) -->
+        <mxCell id="reports_api" value="reports-api&#10;[container, планируется в Задании 2]&#10;/reports — доступ только к своим данным" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="480" y="600" width="280" height="100" as="geometry" />
+        </mxCell>
+
+        <!-- Edges -->
+        <mxCell id="e1" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;" edge="1" parent="1" source="patient" target="frontend">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="HTTPS" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;" edge="1" parent="1" source="admin" target="frontend">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="GET /auth/login, /auth/whoami&#10;только session cookie&#10;(HttpOnly, Secure)" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;strokeColor=#d79b00;" edge="1" parent="1" source="frontend" target="bionicpro_auth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="OIDC + PKCE (S256)&#10;code exchange, refresh_token" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;strokeColor=#d79b00;" edge="1" parent="1" source="bionicpro_auth" target="keycloak">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="сессии, TTL" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;strokeColor=#d79b00;" edge="1" parent="1" source="bionicpro_auth" target="redis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="upsert профиля" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;strokeColor=#d79b00;" edge="1" parent="1" source="bionicpro_auth" target="auth_db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" value="proxy /api/*, Bearer access_token&#10;(ротация session_id)" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;dashed=1;strokeColor=#666666;" edge="1" parent="1" source="bionicpro_auth" target="reports_api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" value="локальные пользователи" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;" edge="1" parent="1" source="keycloak" target="keycloak_db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" value="LDAP User Federation&#10;(данные не покидают страну)" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;strokeColor=#b85450;" edge="1" parent="1" source="keycloak" target="country_ldap">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" value="Identity Brokering&#10;OAuth 2.0, consent required" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;strokeColor=#b85450;" edge="1" parent="1" source="keycloak" target="yandex_id">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" value="SSO" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;dashed=1;" edge="1" parent="1" source="tuning_app" target="keycloak">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e12" value="телеметрия" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;dashed=1;" edge="1" parent="1" source="prosthetic_chip" target="crm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" value="заказы" style="edgeStyle=orthogonalEdgeStyle;html=1;fontSize=11;dashed=1;" edge="1" parent="1" source="online_store" target="crm">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Legend -->
+        <mxCell id="legend" value="Легенда: оранжевый — новый/изменённый компонент (Задание 1); зелёный — существующий контейнер; жёлтый — хранилище; серый пунктир — планируется в Задании 2; красный — внешняя система" style="text;html=1;align=left;verticalAlign=top;fontSize=11;fontStyle=2;" vertex="1" parent="1">
+          <mxGeometry x="200" y="1180" width="1120" height="40" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,28 +1,56 @@
-import React, { useState } from 'react';
-import { useKeycloak } from '@react-keycloak/web';
+import React, { useEffect, useState } from 'react';
+
+const API_URL = process.env.REACT_APP_API_URL || '';
+
+interface WhoAmI {
+  authenticated: boolean;
+  username?: string;
+  roles?: string[];
+}
 
 const ReportPage: React.FC = () => {
-  const { keycloak, initialized } = useKeycloak();
+  const [who, setWho] = useState<WhoAmI | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const downloadReport = async () => {
-    if (!keycloak?.token) {
-      setError('Not authenticated');
-      return;
-    }
+  useEffect(() => {
+    fetch(`${API_URL}/auth/whoami`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : { authenticated: false }))
+      .then(setWho)
+      .catch(() => setWho({ authenticated: false }));
+  }, []);
 
+  const login = () => {
+    window.location.href = `${API_URL}/auth/login`;
+  };
+
+  const downloadReport = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const response = await fetch(`${process.env.REACT_APP_API_URL}/reports`, {
-        headers: {
-          'Authorization': `Bearer ${keycloak.token}`
-        }
+      const response = await fetch(`${API_URL}/api/reports`, {
+        credentials: 'include',
       });
 
-      
+      if (response.status === 401) {
+        setError('Сессия истекла, войдите заново');
+        setWho({ authenticated: false });
+        return;
+      }
+
+      if (!response.ok) {
+        setError('Не удалось получить отчёт');
+        return;
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'report.pdf';
+      link.click();
+      window.URL.revokeObjectURL(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
     } finally {
@@ -30,15 +58,15 @@ const ReportPage: React.FC = () => {
     }
   };
 
-  if (!initialized) {
+  if (who === null) {
     return <div>Loading...</div>;
   }
 
-  if (!keycloak.authenticated) {
+  if (!who.authenticated) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100">
         <button
-          onClick={() => keycloak.login()}
+          onClick={login}
           className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
         >
           Login
@@ -51,7 +79,7 @@ const ReportPage: React.FC = () => {
     <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100">
       <div className="p-8 bg-white rounded-lg shadow-md">
         <h1 className="text-2xl font-bold mb-6">Usage Reports</h1>
-        
+
         <button
           onClick={downloadReport}
           disabled={loading}

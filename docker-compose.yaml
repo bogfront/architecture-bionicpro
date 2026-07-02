@@ -20,7 +20,7 @@ services:
       KC_DB_URL: jdbc:postgresql://keycloak_db:5432/keycloak_db
       KC_DB_USERNAME: keycloak_user
       KC_DB_PASSWORD: keycloak_password
-    command: 
+    command:
       - start-dev
       - --import-realm
     volumes:
@@ -29,6 +29,74 @@ services:
       - "8080:8080"
     depends_on:
       - keycloak_db
+      - openldap
+
+  openldap:
+    image: osixia/openldap:1.5.0
+    container_name: openldap
+    command: --copy-service
+    volumes:
+      - ./ldap/config.ldif:/container/service/slapd/assets/config/bootstrap/ldif/50-bootstrap.ldif
+    environment:
+      - LDAP_ORGANISATION=example-com
+      - LDAP_DOMAIN=example.com
+      - LDAP_ADMIN_PASSWORD=admin
+    ports:
+      - "389:389"
+      - "636:636"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  bionicpro_auth_db:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: bionicpro_auth
+      POSTGRES_USER: bionicpro_auth
+      POSTGRES_PASSWORD: bionicpro_auth
+    volumes:
+      - ./postgres-bionicpro-auth-data:/var/lib/postgresql/data
+    ports:
+      - "5434:5432"
+
+  bionicpro-auth:
+    build:
+      context: ./bionicpro-auth
+      dockerfile: Dockerfile
+    environment:
+      AUTH_KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      AUTH_KEYCLOAK_PUBLIC_URL: http://localhost:8080
+      AUTH_KEYCLOAK_REALM: reports-realm
+      AUTH_KEYCLOAK_CLIENT_ID: reports-frontend
+      AUTH_REDIRECT_URI: http://localhost:8000/auth/callback
+      AUTH_FRONTEND_SUCCESS_URL: http://localhost:3000/
+      AUTH_FRONTEND_LOGIN_URL: http://localhost:3000/
+      AUTH_COOKIE_SECURE: "false"
+      AUTH_SESSION_TTL_SECONDS: "1800"
+      AUTH_REDIS_URL: redis://redis:6379/0
+      AUTH_DATABASE_URL: postgresql://bionicpro_auth:bionicpro_auth@bionicpro_auth_db:5432/bionicpro_auth
+      AUTH_DOWNSTREAM_API_URL: http://reports-api:8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      - keycloak
+      - redis
+      - bionicpro_auth_db
+
+  minio:
+    image: minio/minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_storage:/data
+    environment:
+      MINIO_ROOT_USER: minio_user
+      MINIO_ROOT_PASSWORD: minio_password
+    command: server --console-address ":9001" /data
+
   frontend:
     build:
       context: ./frontend
@@ -37,6 +105,8 @@ services:
       - "3000:3000"
     environment:
       REACT_APP_API_URL: http://localhost:8000
-      REACT_APP_KEYCLOAK_URL: http://localhost:8080
-      REACT_APP_KEYCLOAK_REALM: reports-realm
-      REACT_APP_KEYCLOAK_CLIENT_ID: reports-frontend
+    depends_on:
+      - bionicpro-auth
+
+volumes:
+  minio_storage: {}
